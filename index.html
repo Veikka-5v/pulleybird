@@ -303,6 +303,7 @@ function beep(freq, seconds, type = "square") {
 
 // --- Peli ------------------------------------------------------------------
 const PIPE_W = 70, PIPE_GAP_X = 340, GROUND = 60, R = 16;
+const CRASH_HOP = 0.9;        // pystynopeus, jolla lintu vähintään hypähtää törmätessä
 const PHONE_SPEED = 0.85;      // pystynäytöllä esteet näkyvät lyhyemmän matkan päästä
 const HIT_TITLES = ["Slip!", "DryFire!", "Falli!", "Lipes!", "Pumppu!", "Toppimiikka!"];
 const HIT_SECONDS = 0.15;     // tärähdys ennen törmäysnäkymää
@@ -405,6 +406,7 @@ function update(dt) {
       beep(110, 0.4, "sawtooth");
       state = "hit";
       crashed = true;
+      flight.v = Math.max(flight.v, CRASH_HOP);
       hitLeft = HIT_SECONDS;
       return;
     }
