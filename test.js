@@ -2,8 +2,8 @@
 const assert = require("node:assert");
 const html = require("node:fs").readFileSync(__dirname + "/index.html", "utf8");
 const code = html.match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
-const { parseWeights, ceilingKg, heightFor, hits, difficulty } =
-  new Function(code + "; return { parseWeights, ceilingKg, heightFor, hits, difficulty };")();
+const { parseWeights, ceilingKg, heightFor, hits, difficulty, fly } =
+  new Function(code + "; return { parseWeights, ceilingKg, heightFor, hits, difficulty, fly };")();
 
 function packet(tag, samples, cut = 0) {
   const v = new DataView(new ArrayBuffer(2 + samples.length * 8 - cut));
@@ -36,4 +36,21 @@ assert.ok(!hits({ x: 200, y: 100, r: 16 }, pipe), "putken jälkeen");
 assert.ok(difficulty(10).speed > difficulty(0).speed);
 assert.ok(difficulty(10).gap < difficulty(0).gap);
 assert.deepEqual(difficulty(1000), difficulty(30), "vaikeus rajattu");
+function simulate(from, target, seconds, fps = 60) {
+  const bird = { height: from, v: 0, rest: 0 }, path = [];
+  for (let i = 0; i < seconds * fps; i++) { fly(bird, target, 1 / fps); path.push(bird.height); }
+  return path;
+}
+for (const fps of [30, 60, 144]) {
+  for (const target of [0.1, 0.5, 0.9]) {
+    const late = simulate(0, target, 4, fps).slice(2 * fps);
+    const low = Math.min(...late), high = Math.max(...late);
+    assert.ok(high - low > 0.02, "lintu pomppii");
+    assert.ok(low > target - 0.08 && high < target + 0.06, `pysyy tavoitteessa ${target} @${fps}: ${low}–${high}`);
+  }
+  assert.ok(Math.max(...simulate(0, 0.9, 0.7, fps)) > 0.85, "nousee ylös 0,7 sekunnissa");
+  assert.ok(simulate(0.9, 0, 0.8, fps).at(-1) === 0, "laskeutuu maahan 0,8 sekunnissa");
+}
+assert.ok(simulate(0, 0, 2).every(h => h === 0), "0 kg: kävelee maassa");
+assert.ok(simulate(0, 1, 3).every(h => h <= 1), "ei mene katon läpi");
 console.log("OK");
