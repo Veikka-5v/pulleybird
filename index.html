@@ -297,6 +297,7 @@ function beep(freq, seconds, type = "square") {
 
 // --- Peli ------------------------------------------------------------------
 const PIPE_W = 70, PIPE_GAP_X = 340, GROUND = 60, R = 16;
+const PHONE_SPEED = 0.85;      // pystynäytöllä esteet näkyvät lyhyemmän matkan päästä
 const HIT_TITLES = ["Slip!", "DryFire!", "Falli!", "Lipes!", "Pumppu!", "Toppimiikka!"];
 const HIT_SECONDS = 0.15;     // tärähdys ennen törmäysnäkymää
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
@@ -374,7 +375,7 @@ function update(dt) {
     if (!needRelease && !calibrating && !connecting && kg > ceiling() * 0.2) startRound();
     return;
   }
-  const step = difficulty(score).speed * dt;
+  const step = difficulty(score).speed * (H > W ? PHONE_SPEED : 1) * dt;
   scroll += step;
   pipes.forEach(p => { p.x -= step; });
   pipes = pipes.filter(p => p.x > -PIPE_W);
@@ -408,7 +409,7 @@ const THEMES = {
     ["esteet/ulko-1-graniitti", "#7E7669"], ["esteet/ulko-2-basaltti", "#5F656E"], ["esteet/ulko-3-kalkkikivi", "#A8996F"],
     ["esteet/ulko-4-hiekkakivi", "#8A6845"], ["esteet/ulko-5-jaapilari", "#7FB8CF"]] }
 };
-const BIRDS = ["kavely-1", "kavely-2", "raputys-ylos", "raputys-alas", "nousu", "putoaminen", "osuma"].map(n => "lintu/papu-" + n);
+const BIRDS = ["kavely-1", "kavely-2", "odotus-1", "odotus-2", "raputys-ylos", "raputys-alas", "nousu", "putoaminen", "osuma"].map(n => "lintu/papu-" + n);
 const FILES = [...BIRDS, "tausta/sisa-halli", "tausta/ulko-tahdet", "tausta/ulko-yosemite",
   ...Object.values(THEMES).flatMap(t => [t.ground, ...t.pipes.map(p => p[0])])];
 const images = {}, tiles = {};
@@ -476,7 +477,7 @@ function drawBird(now, dt) {
   const other = ms => Math.floor(now / ms) % 2 === 1;
   // Puhelimen alapaneeli peittäisi linnun, joten se leijuu paneelin yläpuolella
   const hover = state === "menu" && H > W;
-  let name, angle = Math.max(-20, Math.min(25, -v * 20));
+  let name, breath = 1, angle = Math.max(-20, Math.min(25, -v * 20));
   if (hover) at.y = 150 + (crashed ? 0 : Math.sin(now / 300) * 4);
   if (crashed) {
     name = "osuma";
@@ -486,7 +487,10 @@ function drawBird(now, dt) {
     name = other(200) ? "raputys-alas" : "raputys-ylos";
     angle = -10;
   } else if (grounded) {
-    name = other(180) ? "kavely-2" : "kavely-1";
+    if (state === "menu") {
+      name = now % 3000 < 150 ? "odotus-2" : "odotus-1";   // räpäytys 3 s välein
+      breath = 1 + 0.025 * Math.sin(now / 400);
+    } else name = other(180) ? "kavely-2" : "kavely-1";
     angle = tilt = 0;
     at.y -= 4;                // jalat ulottuvat 20 yksikköä keskipisteen alle
   } else if (v > CLEAR_V) name = other(110) ? "raputys-ylos" : "nousu";
@@ -496,7 +500,10 @@ function drawBird(now, dt) {
   ctx.save();
   ctx.translate(at.x, at.y);
   ctx.rotate(tilt * Math.PI / 180);
-  ctx.drawImage(tiles["lintu/papu-" + name].c, -40, -40, 80, 80);
+  // Hengitys venyttää ylöspäin, jalat (y = 20) pysyvät maassa
+  ctx.translate(0, 20);
+  ctx.scale(1, breath);
+  ctx.drawImage(tiles["lintu/papu-" + name].c, -40, -60, 80, 80);
   ctx.restore();
 }
 
