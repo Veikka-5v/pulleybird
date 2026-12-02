@@ -2,8 +2,8 @@
 const assert = require("node:assert");
 const html = require("node:fs").readFileSync(__dirname + "/index.html", "utf8");
 const code = html.match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
-const { parseWeights, ceilingKg, heightFor, hits, difficulty, fly } =
-  new Function(code + "; return { parseWeights, ceilingKg, heightFor, hits, difficulty, fly };")();
+const { parseWeights, ceilingKg, heightFor, hits, difficulty, fly, nextType } =
+  new Function(code + "; return { parseWeights, ceilingKg, heightFor, hits, difficulty, fly, nextType };")();
 
 function packet(tag, samples, cut = 0) {
   const v = new DataView(new ArrayBuffer(2 + samples.length * 8 - cut));
@@ -53,4 +53,8 @@ for (const fps of [30, 60, 144]) {
 }
 assert.ok(simulate(0, 0, 2).every(h => h === 0), "0 kg: kävelee maassa");
 assert.ok(simulate(0, 1, 3).every(h => h <= 1), "ei mene katon läpi");
+const drawn = [];
+for (let i = 0; i < 500; i++) drawn.push(nextType(drawn.at(-1), 5));
+assert.ok(drawn.every((t, i) => t !== drawn[i - 1]), "sama estetyyppi ei tule kahdesti peräkkäin");
+assert.deepEqual([...new Set(drawn)].sort(), [0, 1, 2, 3, 4], "kaikki tyypit käytössä");
 console.log("OK");

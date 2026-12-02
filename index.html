@@ -3,59 +3,117 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#24313f">
+<meta name="theme-color" content="#141B23">
 <title>PulleyBird</title>
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #24313f; overscroll-behavior: none;
-    font: 16px/1.4 system-ui, sans-serif; color: #24313f; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0F151C; overscroll-behavior: none;
+    font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #F2EEE6; }
   body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  #menu { position: fixed; top: 50%; right: max(16px, env(safe-area-inset-right)); transform: translateY(-50%);
-    width: min(340px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 18px 20px;
-    background: #fffaf0; border-radius: 14px; border: 3px solid #24313f; }
-  #menu[hidden] { display: none; }
-  @media (max-width: 700px) { #menu { left: 16px; right: 16px; margin: auto; } }
-  h1 { margin: 0; font-size: 28px; line-height: 1.1; }
-  p { margin: 4px 0 10px; }
-  #message { min-height: 1.4em; font-weight: 600; }
-  .row { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
-  .row > button { flex: 1; }
-  button { font: inherit; font-weight: 600; min-height: 44px; padding: 6px 10px; border: 2px solid #24313f;
-    border-radius: 9px; background: #fff; color: inherit; cursor: pointer; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #shade { position: fixed; inset: 0; background: rgba(12, 17, 23, .55); pointer-events: none; }
+  #panel { position: fixed; top: 40px; left: 50%; transform: translateX(-50%); width: min(460px, calc(100% - 32px));
+    max-height: calc(100dvh - 56px); overflow-y: auto; padding: 26px 28px; border-radius: 22px;
+    background: #141B23; border: 2px solid #2F3D4D; }
+  #menu, #over { display: flex; flex-direction: column; gap: 14px; }
+  .handle { display: none; width: 44px; height: 5px; margin: 0 auto 12px; border-radius: 3px; background: #3A4757; }
+  .title { display: flex; align-items: center; gap: 10px; }
+  h1 { margin: 0; font-size: 36px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; }
+  h2 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 900; }
+  .title img { width: 48px; height: 38px; object-fit: contain; object-view-box: inset(15px 12px 20px 12px); }
+  #over .title img { width: 56px; height: 44px; object-view-box: inset(8px 4px 16px 4px); }
+  .status { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; color: #AEBBC9; }
+  .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8D9AA8; }
+  .dot.on { background: #2BB3A3; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .muted { font-size: 15px; color: #AEBBC9; }
+  button, .modes label { min-height: 48px; padding: 0 16px; border-radius: 12px; border: 2px solid #3A4757;
+    background: #1E2833; color: #F2EEE6; font: inherit; font-weight: 700; cursor: pointer; }
   button:disabled { opacity: .45; cursor: default; }
-  #start { width: 100%; background: #c8452d; color: #fff; font-size: 18px; min-height: 52px; }
-  label { display: block; }
-  input[type=range] { width: 100%; min-height: 32px; accent-color: #c8452d; }
-  input[type=number] { font: inherit; width: 90px; min-height: 44px; padding: 4px 8px; border: 2px solid #24313f; border-radius: 9px; }
-  fieldset { border: 0; padding: 0; margin: 10px 0; display: flex; gap: 18px; }
-  fieldset label { display: flex; align-items: center; gap: 6px; min-height: 44px; }
-  input[type=radio] { width: 20px; height: 20px; accent-color: #c8452d; }
-  :focus-visible { outline: 3px solid #2f7dc1; outline-offset: 2px; }
+  #connect { flex: 1; }
+  .primary { min-height: 56px; border: none; border-radius: 14px; background: #FF7A3D; color: #141B23; font-size: 20px; font-weight: 800; }
+  #settings { background: transparent; }
+  .force { display: flex; align-items: baseline; justify-content: space-between; }
+  .force b { font-size: 30px; line-height: 1.2; font-weight: 800; }
+  .force small { font-size: 16px; }
+  .bar { position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; background: #2A3644; }
+  #fill { height: 100%; width: 0; border-radius: 4px; background: #F2EEE6; }
+  #mark { position: absolute; top: -4px; width: 3px; height: 16px; border-radius: 2px; background: #FF7A3D; transform: translateX(-100%); }
+  label[for=max] { margin-left: auto; }
+  #max { width: 76px; min-height: 48px; padding: 0 10px; border-radius: 12px; border: 2px solid #3A4757; background: #0F151C;
+    color: #F2EEE6; font: inherit; font-size: 18px; font-weight: 700; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+  #max::-webkit-inner-spin-button { display: none; }
+  #percent { width: 100%; height: 44px; margin: 0; accent-color: #FF7A3D; }
+  .muted b { color: #F2EEE6; }
+  .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
+  .modes label { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 6px; background: transparent; }
+  .modes label:has(:checked) { border-color: #FF7A3D; background: #1E2833; }
+  .modes input { margin: 0; accent-color: #FF7A3D; }
+  .tiles { display: flex; gap: 10px; }
+  .tile { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px; background: #1E2833;
+    font-size: 14px; color: #AEBBC9; }
+  .tile b { font-size: 52px; font-weight: 900; line-height: 1; color: #F2EEE6; }
+  .tile.new { background: #2A2016; border: 2px solid #FF7A3D; color: #FFB27F; }
+  .tile.new b { color: #FFD23F; }
+  .tile small { font-size: 13px; color: #C9D2DC; }
+  #summary { margin: 0; font-size: 14px; color: #AEBBC9; }
+  :focus-visible { outline: 3px solid #F2EEE6; outline-offset: 2px; }
+  @media (max-height: 660px) { #panel { top: 12px; max-height: calc(100dvh - 24px); } }
+  @media (orientation: portrait) {
+    #shade { display: none; }
+    #panel { top: auto; left: 0; right: 0; bottom: 0; transform: none; width: 100%; max-height: calc(100dvh - 12px);
+      padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; border-width: 2px 0 0; }
+    #menu, #over { gap: 12px; }
+    .handle { display: block; }
+    h1 { font-size: 28px; }
+    #menu .title { gap: 8px; }
+    #menu .title img { width: 36px; height: 28px; }
+  }
 </style>
 </head>
 <body>
 <canvas id="canvas" role="img" aria-label="Pelialue"></canvas>
-<main id="menu">
-  <h1>PulleyBird</h1>
-  <p id="message" role="status"></p>
-  <div class="row">
-    <button id="connect">Yhdistä Tindeq</button>
-    <button id="tare" disabled>Nollaa</button>
-  </div>
-  <p>Voima: <b id="kg">0,0</b> kg</p>
-  <div class="row">
-    <button id="calibrate" disabled>Kalibroi</button>
-    <label>Maksimi <input id="max" type="number" min="1" max="300" step="0.1" inputmode="decimal"> kg</label>
-  </div>
-  <label>Katto: <b id="ceiling"></b>
-    <input id="percent" type="range" min="50" max="100" step="1">
-  </label>
-  <fieldset>
-    <label><input type="radio" name="mode" value="indoor"> Sisäkiipeily</label>
-    <label><input type="radio" name="mode" value="outdoor"> Ulkokiipeily</label>
-  </fieldset>
-  <button id="start">Pelaa</button>
+<div id="shade"></div>
+<main id="panel">
+  <div class="handle"></div>
+  <section id="menu">
+    <div class="title"><img src="pulleybird-design/assets/lintu/papu-raputys-ylos.svg" alt=""><h1>PulleyBird</h1></div>
+    <p class="status"><span id="dot" class="dot"></span><span id="message" role="status"></span></p>
+    <div class="row">
+      <button id="connect">Yhdistä Tindeq</button>
+      <button id="tare" disabled>Nollaa</button>
+    </div>
+    <div>
+      <div class="force"><span class="muted">Voima</span><b><span id="kg">0,0</span> <small>kg</small></b></div>
+      <div class="bar"><div id="fill"></div><div id="mark"></div></div>
+    </div>
+    <div class="row">
+      <button id="calibrate" disabled>Kalibroi</button>
+      <label class="muted" for="max">Maksimi</label>
+      <input id="max" type="number" min="1" max="300" step="0.1" inputmode="decimal">
+      <span class="muted">kg</span>
+    </div>
+    <div>
+      <label class="muted" for="percent">Katto: <b id="ceiling"></b></label>
+      <input id="percent" type="range" min="50" max="100" step="5">
+    </div>
+    <fieldset class="modes" aria-label="Pelimoodi">
+      <label><input type="radio" name="mode" value="indoor">Sisäkiipeily</label>
+      <label><input type="radio" name="mode" value="outdoor">Ulkokiipeily</label>
+    </fieldset>
+    <button id="start" class="primary">Pelaa</button>
+  </section>
+  <section id="over" hidden>
+    <div class="title"><img src="pulleybird-design/assets/lintu/papu-osuma.svg" alt=""><h2 id="reason" role="status"></h2></div>
+    <div class="tiles">
+      <div class="tile">Pisteet<b id="points"></b></div>
+      <div class="tile" id="bestTile"><span id="bestLabel"></span><b id="best"></b><small id="before"></small></div>
+    </div>
+    <button id="again" class="primary">Pelaa uudelleen</button>
+    <p id="summary"></p>
+    <button id="settings">Muuta asetuksia</button>
+  </section>
 </main>
 
 <script id="logic">
@@ -103,6 +161,13 @@ function difficulty(score) {
   const d = Math.min(score / 20, 1);
   return { speed: 150 + 130 * d, gap: 0.36 - 0.13 * d };
 }
+
+// Arpoo estetyypin niin, ettei sama tule kahdesti peräkkäin
+function nextType(previous, count) {
+  let type;
+  do type = Math.floor(Math.random() * count); while (type === previous);
+  return type;
+}
 </script>
 
 <script>
@@ -113,7 +178,7 @@ const settings = { max: 20, percent: 70, mode: "indoor", best: 0 };
 try {
   const saved = JSON.parse(localStorage.getItem("pulleybird")) || {};
   if (saved.max >= 1 && saved.max <= 300) settings.max = Number(saved.max);
-  if (saved.percent >= 50 && saved.percent <= 100) settings.percent = Number(saved.percent);
+  if (saved.percent >= 50 && saved.percent <= 100) settings.percent = Math.round(saved.percent / 5) * 5;   // liukusäätimen askel
   if (saved.mode === "outdoor") settings.mode = "outdoor";
   if (saved.best > 0) settings.best = Math.floor(saved.best);
 } catch {}
@@ -122,11 +187,14 @@ function save() {
 }
 const ceiling = () => ceilingKg(settings.max, settings.percent);
 const fmt = kg => kg.toFixed(1).replace(".", ",");
-const say = text => { $("message").textContent = text; };
+const say = text => {
+  $("message").textContent = text || (connected ? "Tindeq yhdistetty." : "Tindeq ei ole yhdistetty.");
+};
 
 function showSettings() {
   $("max").value = settings.max;
   $("percent").value = settings.percent;
+  $("mark").style.left = settings.percent + "%";
   $("ceiling").textContent = settings.percent + " % maksimista = " + fmt(ceiling()) + " kg";
   document.querySelector(`input[value=${settings.mode}]`).checked = true;
 }
@@ -158,7 +226,7 @@ async function connect() {
     connected = true;
     kg = 0;
     needRelease = true;
-    say("Yhdistetty. Kalibroi tai aloita vetämällä.");
+    say("");
   } catch (err) {
     const cancelled = err.name === "NotFoundError";
     device?.gatt.disconnect();
@@ -199,6 +267,10 @@ function stopCalibration() {
 }
 
 function updateButtons() {
+  $("dot").classList.toggle("on", connected);
+  $("summary").textContent = [connected ? "Tindeq yhdistetty" : "Tindeq ei ole yhdistetty",
+    "Katto " + fmt(ceiling()).replace(",0", "") + " kg",
+    settings.mode === "indoor" ? "Sisäkiipeily" : "Ulkokiipeily"].join(" · ");
   $("connect").disabled = connecting || !navigator.bluetooth;
   $("connect").textContent = connected ? "Katkaise" : "Yhdistä Tindeq";
   $("tare").disabled = !connected;
@@ -225,9 +297,14 @@ function beep(freq, seconds, type = "square") {
 
 // --- Peli ------------------------------------------------------------------
 const PIPE_W = 70, PIPE_GAP_X = 340, GROUND = 60, R = 16;
+const HIT_TITLES = ["Slip!", "DryFire!", "Falli!", "Lipes!", "Pumppu!", "Toppimiikka!"];
+const HIT_SECONDS = 0.15;     // tärähdys ennen törmäysnäkymää
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
-let W = 800, H = 600, scale = 1;
-let state = "menu";           // menu tai play
+const H = 600;
+let W = 800, scale = 1;
+let state = "menu";           // menu, play tai hit
+let hitLeft = 0;
+let crashed = false;          // osumakuva pysyy uuteen kierrokseen asti
 let pipes = [], score = 0, scroll = 0, deviceRound = false;
 const flight = { height: 0, v: 0, rest: 0 };
 let holding = false;
@@ -240,17 +317,18 @@ const box = p => ({ x: p.x, w: PIPE_W, gapTop: p.top * playH(), gapBottom: (p.to
 
 function addPipe(x) {
   const gap = difficulty(score).gap;
-  pipes.push({ x, gap, top: Math.random() * (1 - gap), passed: false, seed: Math.random() * 1000 });
+  pipes.push({ x, gap, top: Math.random() * (1 - gap), passed: false, type: nextType(pipes.at(-1)?.type, 5) });
 }
 
 function startRound() {
-  if (calibrating || connecting) return;
+  if (calibrating || connecting || state === "hit") return;
   state = "play";
+  crashed = false;
   score = 0;
   pipes = [];
   addPipe(W + 250);
   deviceRound = connected;
-  $("menu").hidden = true;
+  $("panel").hidden = $("shade").hidden = true;
   document.activeElement?.blur();
   // Kädet ovat otteessa, joten näyttö ei saa sammua
   navigator.wakeLock?.request("screen").catch(() => {});
@@ -260,18 +338,35 @@ function endRound(reason) {
   state = "menu";
   needRelease = true;
   holding = false;
-  let text = reason + " Pisteet: " + score + ".";
-  if (deviceRound && score > settings.best) {
+  const before = settings.best, isNew = deviceRound && score > before;
+  if (isNew) {
     settings.best = score;
     save();
-    text += " Uusi ennätys!";
   }
-  say(text);
-  $("menu").hidden = false;
+  $("reason").textContent = reason;
+  $("points").textContent = score;
+  $("bestTile").classList.toggle("new", isNew);
+  $("bestLabel").textContent = isNew ? "Ennätys · UUSI" : "Ennätys";
+  $("best").textContent = settings.best;
+  $("before").textContent = isNew ? "ennen " + before : "";
+  say("");
+  updateButtons();
+  showView("over");
+}
+
+function showView(name) {
+  $("menu").hidden = name !== "menu";
+  $("over").hidden = name !== "over";
+  $("panel").hidden = $("shade").hidden = false;
 }
 
 function update(dt) {
   if (!connected) kg = Math.min(ceiling(), Math.max(0, kg + (holding ? 1 : -1) * ceiling() * 1.1 * dt));
+  if (state === "hit") {
+    hitLeft -= dt;
+    if (hitLeft <= 0) endRound(HIT_TITLES[Math.floor(Math.random() * HIT_TITLES.length)]);
+    return;
+  }
   fly(flight, heightFor(kg, ceiling()), dt);
   if (kg < ceiling() * 0.1) needRelease = false;
 
@@ -290,7 +385,9 @@ function update(dt) {
   for (const p of pipes) {
     if (hits(b, box(p))) {
       beep(110, 0.4, "sawtooth");
-      endRound("Osuma!");
+      state = "hit";
+      crashed = true;
+      hitLeft = HIT_SECONDS;
       return;
     }
     if (!p.passed && p.x + PIPE_W < b.x - R) {
@@ -302,138 +399,139 @@ function update(dt) {
 }
 
 // --- Piirto ----------------------------------------------------------------
+const ASSETS = "pulleybird-design/assets/";
 const THEMES = {
-  indoor: { ground: "#2c5f8a", groundTop: "#3f7fb3" },
-  outdoor: { ground: "#7a6544", groundTop: "#6f9a4a" }
+  indoor: { ground: "maa/sisa-patja", pipes: [
+    ["esteet/sisa-1-vaneri", "#8D9AA8"], ["esteet/sisa-2-volyymit", "#8D9AA8"], ["esteet/sisa-3-yksi-reitti", "#8D9AA8"],
+    ["esteet/sisa-4-kampuslauta", "#A97C43"], ["esteet/sisa-5-spraywall", "#8D9AA8"]] },
+  outdoor: { ground: "maa/ulko-maasto", pipes: [
+    ["esteet/ulko-1-graniitti", "#7E7669"], ["esteet/ulko-2-basaltti", "#5F656E"], ["esteet/ulko-3-kalkkikivi", "#A8996F"],
+    ["esteet/ulko-4-hiekkakivi", "#8A6845"], ["esteet/ulko-5-jaapilari", "#7FB8CF"]] }
 };
-const HOLDS = ["#e2483d", "#f2b632", "#3aa76d", "#2f7dc1", "#8d4fb5", "#f07f2f"];
-const rand = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+const BIRDS = ["kavely-1", "kavely-2", "raputys-ylos", "raputys-alas", "nousu", "putoaminen", "osuma"].map(n => "lintu/papu-" + n);
+const FILES = [...BIRDS, "tausta/sisa-halli", "tausta/ulko-tahdet", "tausta/ulko-yosemite",
+  ...Object.values(THEMES).flatMap(t => [t.ground, ...t.pipes.map(p => p[0])])];
+const images = {}, tiles = {};
+
+const loadImages = () => Promise.all(FILES.map(async name => {
+  const img = new Image();
+  img.src = ASSETS + name + ".svg";
+  await img.decode();
+  images[name] = img;
+}));
+
+// SVG:t piirretään ruudun tarkkuudella, jotta toistuvat kuviot pysyvät terävinä
+function makeTiles() {
+  for (const [name, img] of Object.entries(images)) {
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * scale);
+    c.height = Math.round(img.naturalHeight * scale);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    tiles[name] = { c, w: img.naturalWidth, h: img.naturalHeight, pattern: ctx.createPattern(c, "repeat") };
+  }
+}
 
 function rect(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
-function blob(x, y, rx, ry, color) {
-  ctx.fillStyle = color;
+
+// Täyttää alueen kuviolla, jonka alku on kohdassa (ox, oy)
+function fillTile(name, ox, oy, x, y, w, h) {
+  const t = tiles[name];
+  t.pattern.setTransform(new DOMMatrix([t.w / t.c.width, 0, 0, t.h / t.c.height, ox, oy]));
+  rect(x, y, w, h, t.pattern);
+}
+
+function drawBack() {
+  const far = -scroll * 0.3;
+  if (settings.mode === "indoor") {
+    fillTile("tausta/sisa-halli", far, 0, 0, 0, W, 540);
+    return;
+  }
+  rect(0, 0, W, 540, "#1B2340");
+  rect(0, 330, W, 210, "#222A4A");
+  fillTile("tausta/ulko-tahdet", far, 0, 0, 0, W, 320);
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = "#D9D2B8";
   ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.arc(760, 112, 28, 0, Math.PI * 2);
   ctx.fill();
-}
-function shape(points, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  points.forEach(([x, y]) => ctx.lineTo(x, y));
-  ctx.fill();
-}
-
-function drawIndoorBack() {
-  rect(0, 0, W, H, "#d9d4c7");
-  for (let x = -(scroll * 0.3 % 160); x < W; x += 160) {
-    rect(x, 0, 3, H, "#c6bfae");
-    for (let y = 40; y < H; y += 70) for (let k = 40; k < 160; k += 40) blob(x + k, y, 2, 2, "#bbb3a0");
-  }
-  rect(0, 0, W, 22, "#8d97a0");
-}
-
-function drawOutdoorBack() {
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, "#7db9dd");
-  sky.addColorStop(1, "#f4dfc0");
-  rect(0, 0, W, H, sky);
-  blob(W * 0.75, H * 0.18, 34, 34, "#fff1c4");
-  [[0.12, 260, 0.36, "#9fb1bf"], [0.3, 190, 0.22, "#7d9486"]].forEach(([speed, w, tall, color]) => {
-    const off = scroll * speed, first = Math.floor(off / w) - 1;
-    for (let i = first; i * w - off < W + w; i++) {
-      const x = i * w - off, top = playH() - H * tall * (0.6 + 0.4 * rand(i));
-      shape([[x - w * 0.6, playH()], [x, top], [x + w * 0.75, playH()]], color);
-    }
-  });
-}
-
-function drawWall(x, y, h, seed) {
-  rect(x, y, PIPE_W, h, "#e8c995");
-  rect(x, y, 5, h, "#f5dfb8");
-  rect(x + PIPE_W - 6, y, 6, h, "#c49f66");
-  for (let k = 0; k * 46 + 24 < h; k++) {
-    const n = seed + k * 3 + (y > 0 ? 50 : 0);
-    blob(x + 18 + rand(n) * 34, y + 24 + k * 46, 7 + rand(n + 1) * 5, 5 + rand(n + 2) * 4,
-      HOLDS[Math.floor(rand(n + 0.5) * HOLDS.length)]);
-  }
-}
-
-function drawRock(x, y, h, seed) {
-  rect(x, y, PIPE_W, h, "#8b857c");
-  for (let k = 0; k * 60 < h; k++) {
-    const n = seed + k * 3 + (y > 0 ? 50 : 0), top = y + k * 60, bottom = Math.min(top + 60, y + h);
-    shape([[x, top], [x + 16 + rand(n) * 14, top], [x + 10 + rand(n + 1) * 16, bottom], [x, bottom]], "#a59e93");
-    shape([[x + PIPE_W, top], [x + 44 + rand(n + 2) * 10, top], [x + 48 + rand(n + 3) * 12, bottom], [x + PIPE_W, bottom]], "#6f6a63");
-    rect(x + 8, bottom - 2, 20 + rand(n + 4) * 34, 2, "#5e5a54");
-  }
+  ctx.globalAlpha = 1;
+  fillTile("tausta/ulko-yosemite", far, 0, 0, 0, W, 540);
 }
 
 function drawPipe(p) {
-  const b = box(p), draw = settings.mode === "indoor" ? drawWall : drawRock;
-  draw(b.x, 0, b.gapTop, p.seed);
-  draw(b.x, b.gapBottom, playH() - b.gapBottom, p.seed);
+  const b = box(p), [name, edge] = THEMES[settings.mode].pipes[p.type];
+  fillTile(name, b.x, b.gapTop, b.x, 0, PIPE_W, b.gapTop);
+  fillTile(name, b.x, b.gapBottom, b.x, b.gapBottom, PIPE_W, playH() - b.gapBottom);
+  // Aukko voi ulottua kattoon tai maahan: lista ei saa ylittää esteen palaa
+  const top = Math.min(6, b.gapTop), bottom = Math.min(6, playH() - b.gapBottom);
+  rect(b.x, b.gapTop - top, PIPE_W, top, edge);
+  rect(b.x, b.gapBottom, PIPE_W, bottom, edge);
 }
 
-function drawGround() {
-  const t = THEMES[settings.mode];
-  rect(0, playH(), W, GROUND, t.ground);
-  rect(0, playH(), W, 10, t.groundTop);
-  for (let x = -(scroll % 120); x < W; x += 120) rect(x, playH() + 10, 3, GROUND, "#0002");
-}
+const CLEAR_V = 0.9;          // pystynopeus, jonka yli nousu tai putoaminen on selvä
+let tilt = 0;
 
-function drawBird(now) {
-  const at = bird(), x = 0, y = 0, grounded = flight.height < 0.02;
+function drawBird(now, dt) {
+  const at = bird(), grounded = flight.height < 0.02, v = flight.v;
+  const other = ms => Math.floor(now / ms) % 2 === 1;
+  // Puhelimen alapaneeli peittäisi linnun, joten se leijuu paneelin yläpuolella
+  const hover = state === "menu" && H > W;
+  let name, angle = Math.max(-20, Math.min(25, -v * 20));
+  if (hover) at.y = 150 + (crashed ? 0 : Math.sin(now / 300) * 4);
+  if (crashed) {
+    name = "osuma";
+    angle = tilt = 0;
+    if (state === "hit") at.x += Math.sin(now / 10) * 4;
+  } else if (hover) {
+    name = other(200) ? "raputys-alas" : "raputys-ylos";
+    angle = -10;
+  } else if (grounded) {
+    name = other(180) ? "kavely-2" : "kavely-1";
+    angle = tilt = 0;
+    at.y -= 4;                // jalat ulottuvat 20 yksikköä keskipisteen alle
+  } else if (v > CLEAR_V) name = other(110) ? "raputys-ylos" : "nousu";
+  else if (v < -CLEAR_V) name = "putoaminen";
+  else name = other(v > 0 ? 110 : 200) ? "raputys-alas" : "raputys-ylos";
+  tilt += (angle - tilt) * (1 - Math.exp(-dt / 0.08));
   ctx.save();
   ctx.translate(at.x, at.y);
-  if (!grounded) ctx.rotate(Math.max(-0.5, Math.min(0.9, -flight.v * 0.5)));
-  const swing = state === "play" ? Math.sin(now / 70) : 0;
-  if (grounded) {
-    ctx.strokeStyle = "#e08a1e";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x - 4, y + R - 6); ctx.lineTo(x - 4 + swing * 5, y + R);
-    ctx.moveTo(x + 4, y + R - 6); ctx.lineTo(x + 4 - swing * 5, y + R);
-    ctx.stroke();
-  }
-  shape([[x - 12, y], [x - 25, y - 7], [x - 22, y + 5]], "#a8321f");
-  blob(x, y, R, R - 2, "#d8503a");
-  blob(x + 2, y + 5, 10, 7, "#f7d9b0");
-  blob(x - 4, y + (grounded ? 1 : flight.rest > 0 ? 6 : -4), 9, 5, "#a8321f");
-  blob(x + 8, y - 5, 5, 5, "#fff");
-  blob(x + 9.5, y - 5, 2.2, 2.2, "#24313f");
-  shape([[x + 13, y - 2], [x + 23, y + 2], [x + 13, y + 5]], "#f2b632");
+  ctx.rotate(tilt * Math.PI / 180);
+  ctx.drawImage(tiles["lintu/papu-" + name].c, -40, -40, 80, 80);
   ctx.restore();
 }
 
-function text(value, x, y, size, align = "left") {
-  ctx.font = `800 ${size}px system-ui, sans-serif`;
+function text(value, x, y, size, outline, color, align = "left") {
+  ctx.font = `800 ${size}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
   ctx.textAlign = align;
-  ctx.lineWidth = size / 6;
+  ctx.lineWidth = outline;
   ctx.lineJoin = "round";
-  ctx.strokeStyle = "#24313f";
+  ctx.strokeStyle = "#0E141B";
   ctx.strokeText(value, x, y);
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = color;
   ctx.fillText(value, x, y);
 }
 
-function draw(now) {
+function draw(now, dt) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  (settings.mode === "indoor" ? drawIndoorBack : drawOutdoorBack)();
+  drawBack();
   pipes.forEach(drawPipe);
-  drawGround();
-  drawBird(now);
-  text("Ennätys " + settings.best, 16, 38, 20);
-  text(fmt(Math.max(0, kg)) + " kg", W - 16, 38, 20, "right");
-  if (state === "play") text(score, W / 2, 80, 56, "center");
-  $("kg").textContent = fmt(Math.max(0, kg));
+  fillTile(THEMES[settings.mode].ground, -scroll, 540, 0, 540, W, 60);
+  drawBird(now, dt);
+  const phone = H > W, kgText = fmt(Math.max(0, kg));
+  const x = phone ? 12 : 16, y = phone ? 30 : 34, size = phone ? 17 : 20;
+  text("Ennätys " + settings.best, x, y, size, 4, "#F2EEE6");
+  text(kgText + " kg", W - x, y, size, 4, "#F2EEE6", "right");
+  if (state !== "menu") text(score, W / 2, phone ? 86 : 80, phone ? 56 : 58, 8, "#FFD23F", "center");
+  $("kg").textContent = kgText;
+  $("fill").style.width = heightFor(kg, settings.max) * 100 + "%";
 }
 
 function resize() {
   canvas.width = innerWidth * devicePixelRatio;
   canvas.height = innerHeight * devicePixelRatio;
-  scale = Math.min(canvas.width / 420, canvas.height / 600);
+  scale = canvas.height / H;
   W = canvas.width / scale;
-  H = canvas.height / scale;
+  makeTiles();
 }
 
 let before = performance.now();
@@ -441,12 +539,11 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
   before = now;
   update(dt);
-  draw(now);
+  draw(now, dt);
   requestAnimationFrame(frame);
 }
 
 // --- Syötteet --------------------------------------------------------------
-addEventListener("resize", resize);
 addEventListener("pointerdown", unlockAudio);
 addEventListener("keydown", unlockAudio);
 canvas.addEventListener("pointerdown", () => { holding = true; });
@@ -467,7 +564,8 @@ $("calibrate").onclick = () => {
   say("Vedä niin kovaa kuin jaksat.");
   updateButtons();
 };
-$("start").onclick = startRound;
+$("start").onclick = $("again").onclick = startRound;
+$("settings").onclick = () => showView("menu");
 $("max").onchange = () => {
   const value = Number($("max").value);
   if (value >= 1 && value <= 300) { settings.max = value; save(); }
@@ -479,12 +577,15 @@ document.querySelectorAll("input[name=mode]").forEach(input => {
   input.onchange = () => { settings.mode = input.value; save(); };
 });
 
-resize();
 showSettings();
 updateButtons();
-say(navigator.bluetooth ? "Yhdistä laite tai pidä välilyöntiä tai ruutua pohjassa."
+say(navigator.bluetooth ? ""
   : "Tämä selain ei tue Bluetoothia. Käytä Chromea tai Edgeä, tai pelaa välilyönnillä tai ruutua painamalla.");
-requestAnimationFrame(frame);
+loadImages().then(() => {
+  resize();
+  addEventListener("resize", resize);
+  requestAnimationFrame(frame);
+}, () => say("Grafiikan lataus ei onnistunut. Lataa sivu uudelleen."));
 </script>
 </body>
 </html>
