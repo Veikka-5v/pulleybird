@@ -35,7 +35,7 @@ assert.ok(!hits({ x: 200, y: 100, r: 16 }, pipe), "putken jälkeen");
 
 assert.ok(difficulty(10).speed > difficulty(0).speed);
 assert.ok(difficulty(10).gap < difficulty(0).gap);
-assert.deepEqual(difficulty(1000), difficulty(30), "vaikeus rajattu");
+assert.deepEqual(difficulty(1000), difficulty(20), "vaikeus rajattu");
 function simulate(from, target, seconds, fps = 60) {
   const bird = { height: from, v: 0, rest: 0 }, path = [];
   for (let i = 0; i < seconds * fps; i++) { fly(bird, target, 1 / fps); path.push(bird.height); }

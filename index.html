@@ -98,9 +98,9 @@ function hits(bird, pipe) {
   return dx * dx + dy * dy < bird.r * bird.r;
 }
 
-// Vauhti (px/s) ja aukko (osuus pelikorkeudesta); vaikeutuu 30 putkeen asti
+// Vauhti (px/s) ja aukko (osuus pelikorkeudesta); vaikeutuu 20 putkeen asti
 function difficulty(score) {
-  const d = Math.min(score / 30, 1);
+  const d = Math.min(score / 20, 1);
   return { speed: 150 + 130 * d, gap: 0.36 - 0.13 * d };
 }
 </script>
