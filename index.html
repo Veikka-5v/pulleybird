@@ -428,8 +428,8 @@ const loadImages = () => Promise.all(FILES.map(async name => {
 function makeTiles() {
   for (const [name, img] of Object.entries(images)) {
     const c = document.createElement("canvas");
-    c.width = Math.round(img.naturalWidth * scale);
-    c.height = Math.round(img.naturalHeight * scale);
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     tiles[name] = { c, w: img.naturalWidth, h: img.naturalHeight, pattern: ctx.createPattern(c, "repeat") };
   }
@@ -536,12 +536,19 @@ function draw(now, dt) {
   $("fill").style.width = heightFor(kg, settings.max) * 100 + "%";
 }
 
+let running = false;
 function resize() {
+  // Asennettu sovellus voi käynnistyä hetkeksi kokoon 0; peli alkaa vasta oikeasta koosta
+  if (!innerWidth || !innerHeight) return;
   canvas.width = innerWidth * devicePixelRatio;
   canvas.height = innerHeight * devicePixelRatio;
   scale = canvas.height / H;
   W = canvas.width / scale;
   makeTiles();
+  if (!running) {
+    running = true;
+    requestAnimationFrame(frame);
+  }
 }
 
 let before = performance.now();
@@ -592,9 +599,8 @@ updateButtons();
 say(navigator.bluetooth ? ""
   : "Tämä selain ei tue Bluetoothia. Käytä Chromea tai Edgeä, tai pelaa välilyönnillä tai ruutua painamalla.");
 loadImages().then(() => {
-  resize();
   addEventListener("resize", resize);
-  requestAnimationFrame(frame);
+  resize();
 }, () => say("Grafiikan lataus ei onnistunut. Lataa sivu uudelleen."));
 </script>
 </body>
