@@ -1,4 +1,4 @@
-# PulleyBird
+# Pulley Bird
 
 Flappy Bird -henkinen selainpeli, jota ohjataan Tindeq Progressorilla tai sen protokollaa puhuvalla laitteella.
 Kovempi veto nostaa lintua, hellitys laskee.
