@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#24313f">
+<title>PulleyBird</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #24313f; overscroll-behavior: none;
+    font: 16px/1.4 system-ui, sans-serif; color: #24313f; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #menu { position: fixed; top: 50%; right: max(16px, env(safe-area-inset-right)); transform: translateY(-50%);
+    width: min(340px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 18px 20px;
+    background: #fffaf0; border-radius: 14px; border: 3px solid #24313f; }
+  #menu[hidden] { display: none; }
+  @media (max-width: 700px) { #menu { left: 16px; right: 16px; margin: auto; } }
+  h1 { margin: 0; font-size: 28px; line-height: 1.1; }
+  p { margin: 4px 0 10px; }
+  #message { min-height: 1.4em; font-weight: 600; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+  .row > button { flex: 1; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 6px 10px; border: 2px solid #24313f;
+    border-radius: 9px; background: #fff; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  #start { width: 100%; background: #c8452d; color: #fff; font-size: 18px; min-height: 52px; }
+  label { display: block; }
+  input[type=range] { width: 100%; min-height: 32px; accent-color: #c8452d; }
+  input[type=number] { font: inherit; width: 90px; min-height: 44px; padding: 4px 8px; border: 2px solid #24313f; border-radius: 9px; }
+  fieldset { border: 0; padding: 0; margin: 10px 0; display: flex; gap: 18px; }
+  fieldset label { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+  input[type=radio] { width: 20px; height: 20px; accent-color: #c8452d; }
+  :focus-visible { outline: 3px solid #2f7dc1; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" role="img" aria-label="Pelialue"></canvas>
+<main id="menu">
+  <h1>PulleyBird</h1>
+  <p id="message" role="status"></p>
+  <div class="row">
+    <button id="connect">Yhdistä Tindeq</button>
+    <button id="tare" disabled>Nollaa</button>
+  </div>
+  <p>Voima: <b id="kg">0,0</b> kg</p>
+  <div class="row">
+    <button id="calibrate" disabled>Kalibroi</button>
+    <label>Maksimi <input id="max" type="number" min="1" max="300" step="0.1" inputmode="decimal"> kg</label>
+  </div>
+  <label>Katto: <b id="ceiling"></b>
+    <input id="percent" type="range" min="50" max="100" step="1">
+  </label>
+  <fieldset>
+    <label><input type="radio" name="mode" value="indoor"> Sisäkiipeily</label>
+    <label><input type="radio" name="mode" value="outdoor"> Ulkokiipeily</label>
+  </fieldset>
+  <button id="start">Pelaa</button>
+</main>
+
+<script id="logic">
+// Progressorin viesti: tagi, pituus, sitten näytteet (f32 kg + u32 µs, little-endian)
+function parseWeights(view) {
+  const out = [];
+  if (view.byteLength < 2 || view.getUint8(0) !== 1) return out;
+  const end = Math.min(view.byteLength, 2 + view.getUint8(1));
+  for (let at = 2; at + 8 <= end; at += 8) {
+    const kg = view.getFloat32(at, true);
+    if (Number.isFinite(kg)) out.push(kg);
+  }
+  return out;
+}
+
+const ceilingKg = (max, percent) => max * percent / 100;
+
+// Linnun korkeus: 0 = maa, 1 = katto
+const heightFor = (kg, ceiling) => Math.min(1, Math.max(0, kg / ceiling));
+
+// Ympyrä vastaan putken ylä- ja alaosa
+function hits(bird, pipe) {
+  const dx = bird.x - Math.min(Math.max(bird.x, pipe.x), pipe.x + pipe.w);
+  const dy = Math.min(Math.max(0, bird.y - pipe.gapTop), Math.max(0, pipe.gapBottom - bird.y));
+  return dx * dx + dy * dy < bird.r * bird.r;
+}
+
+// Vauhti (px/s) ja aukko (osuus pelikorkeudesta); vaikeutuu 30 putkeen asti
+function difficulty(score) {
+  const d = Math.min(score / 30, 1);
+  return { speed: 150 + 130 * d, gap: 0.36 - 0.13 * d };
+}
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// --- Asetukset -------------------------------------------------------------
+const settings = { max: 20, percent: 70, mode: "indoor", best: 0 };
+try {
+  const saved = JSON.parse(localStorage.getItem("pulleybird")) || {};
+  if (saved.max >= 1 && saved.max <= 300) settings.max = Number(saved.max);
+  if (saved.percent >= 50 && saved.percent <= 100) settings.percent = Number(saved.percent);
+  if (saved.mode === "outdoor") settings.mode = "outdoor";
+  if (saved.best > 0) settings.best = Math.floor(saved.best);
+} catch {}
+function save() {
+  try { localStorage.setItem("pulleybird", JSON.stringify(settings)); } catch {}
+}
+const ceiling = () => ceilingKg(settings.max, settings.percent);
+const fmt = kg => kg.toFixed(1).replace(".", ",");
+const say = text => { $("message").textContent = text; };
+
+function showSettings() {
+  $("max").value = settings.max;
+  $("percent").value = settings.percent;
+  $("ceiling").textContent = settings.percent + " % maksimista = " + fmt(ceiling()) + " kg";
+  document.querySelector(`input[value=${settings.mode}]`).checked = true;
+}
+
+// --- Laite -----------------------------------------------------------------
+const UUID = n => `7e4e170${n}-1ea6-40c9-9dcc-13d34ffead57`;
+const CMD = { tare: 100, start: 101 };
+let device = null, control = null, connected = false, connecting = false;
+let kg = 0;
+let calibrating = false, peak = 0;
+
+const send = code => control.writeValueWithResponse(new Uint8Array([code]));
+
+async function connect() {
+  connecting = true;
+  updateButtons();
+  say("Yhdistetään. Älä vedä, laite nollataan.");
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: "Progressor" }], optionalServices: [UUID(1)] });
+    device.ongattserverdisconnected = onDisconnect;
+    const service = await (await device.gatt.connect()).getPrimaryService(UUID(1));
+    const data = await service.getCharacteristic(UUID(2));
+    control = await service.getCharacteristic(UUID(3));
+    data.oncharacteristicvaluechanged = e => parseWeights(e.target.value).forEach(onWeight);
+    await data.startNotifications();
+    await send(CMD.tare);
+    await send(CMD.start);
+    connected = true;
+    kg = 0;
+    needRelease = true;
+    say("Yhdistetty. Kalibroi tai aloita vetämällä.");
+  } catch (err) {
+    const cancelled = err.name === "NotFoundError";
+    device?.gatt.disconnect();
+    say(cancelled ? "" : "Yhdistäminen ei onnistunut: " + err.message);
+  }
+  connecting = false;
+  updateButtons();
+}
+
+function onDisconnect() {
+  if (!connected) return;
+  connected = false;
+  kg = 0;
+  stopCalibration();
+  if (state === "play") endRound("Yhteys katkesi.");
+  else say("Yhteys katkesi.");
+  updateButtons();
+}
+
+function onWeight(value) {
+  kg = value;
+  if (!calibrating) return;
+  peak = Math.max(peak, kg);
+  if (peak >= 2) say("Huippu " + fmt(peak) + " kg. Hellitä, kun olet valmis.");
+  if (peak >= 2 && kg < peak * 0.3) {
+    settings.max = Math.min(300, Math.round(peak * 10) / 10);
+    save();
+    showSettings();
+    stopCalibration();
+    say("Maksimi " + fmt(settings.max) + " kg tallennettu.");
+  }
+}
+
+function stopCalibration() {
+  calibrating = false;
+  needRelease = true;
+  updateButtons();
+}
+
+function updateButtons() {
+  $("connect").disabled = connecting || !navigator.bluetooth;
+  $("connect").textContent = connected ? "Katkaise" : "Yhdistä Tindeq";
+  $("tare").disabled = !connected;
+  $("calibrate").disabled = !connected;
+  $("calibrate").textContent = calibrating ? "Peru" : "Kalibroi";
+}
+
+// --- Ääni ------------------------------------------------------------------
+let audio = null;
+function unlockAudio() {
+  try { audio ??= new AudioContext(); audio.resume(); } catch {}
+}
+function beep(freq, seconds, type = "square") {
+  if (!audio || audio.state !== "running") return;
+  const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.08, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+
+// --- Peli ------------------------------------------------------------------
+const PIPE_W = 70, PIPE_GAP_X = 340, GROUND = 60, R = 16;
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+let W = 800, H = 600, scale = 1;
+let state = "menu";           // menu tai play
+let pipes = [], score = 0, height = 0, scroll = 0, deviceRound = false;
+let holding = false;
+let needRelease = false;      // veto on hellitettävä ennen uutta aloitusta
+
+const playH = () => H - GROUND;
+const bird = () => ({ x: W * 0.28, y: playH() - R - height * (playH() - 2 * R), r: R });
+// Putken aukko on osuuksina, jotta ruudun koon muutos ei riko kenttää
+const box = p => ({ x: p.x, w: PIPE_W, gapTop: p.top * playH(), gapBottom: (p.top + p.gap) * playH() });
+
+function addPipe(x) {
+  const gap = difficulty(score).gap;
+  pipes.push({ x, gap, top: Math.random() * (1 - gap), passed: false, seed: Math.random() * 1000 });
+}
+
+function startRound() {
+  if (calibrating || connecting) return;
+  state = "play";
+  score = 0;
+  pipes = [];
+  addPipe(W + 250);
+  deviceRound = connected;
+  $("menu").hidden = true;
+  document.activeElement?.blur();
+  // Kädet ovat otteessa, joten näyttö ei saa sammua
+  navigator.wakeLock?.request("screen").catch(() => {});
+}
+
+function endRound(reason) {
+  state = "menu";
+  needRelease = true;
+  holding = false;
+  let text = reason + " Pisteet: " + score + ".";
+  if (deviceRound && score > settings.best) {
+    settings.best = score;
+    save();
+    text += " Uusi ennätys!";
+  }
+  say(text);
+  $("menu").hidden = false;
+}
+
+function update(dt) {
+  if (!connected) kg = Math.min(ceiling(), Math.max(0, kg + (holding ? 1 : -1) * ceiling() * 1.1 * dt));
+  height += (heightFor(kg, ceiling()) - height) * (1 - Math.exp(-dt / 0.08));
+  if (kg < ceiling() * 0.1) needRelease = false;
+
+  if (state !== "play") {
+    if (!needRelease && !calibrating && !connecting && kg > ceiling() * 0.2) startRound();
+    return;
+  }
+  const step = difficulty(score).speed * dt;
+  scroll += step;
+  pipes.forEach(p => { p.x -= step; });
+  pipes = pipes.filter(p => p.x > -PIPE_W);
+  const last = pipes[pipes.length - 1];
+  if (last.x < W + 50) addPipe(last.x + PIPE_GAP_X);
+
+  const b = { ...bird(), r: R - 2 };   // hieman anteeksiantava, ja maassa kävely mahtuu alimpaan aukkoon
+  for (const p of pipes) {
+    if (hits(b, box(p))) {
+      beep(110, 0.4, "sawtooth");
+      endRound("Osuma!");
+      return;
+    }
+    if (!p.passed && p.x + PIPE_W < b.x - R) {
+      p.passed = true;
+      score++;
+      beep(880, 0.12);
+    }
+  }
+}
+
+// --- Piirto ----------------------------------------------------------------
+const THEMES = {
+  indoor: { ground: "#2c5f8a", groundTop: "#3f7fb3" },
+  outdoor: { ground: "#7a6544", groundTop: "#6f9a4a" }
+};
+const HOLDS = ["#e2483d", "#f2b632", "#3aa76d", "#2f7dc1", "#8d4fb5", "#f07f2f"];
+const rand = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+
+function rect(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function blob(x, y, rx, ry, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+function shape(points, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  points.forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.fill();
+}
+
+function drawIndoorBack() {
+  rect(0, 0, W, H, "#d9d4c7");
+  for (let x = -(scroll * 0.3 % 160); x < W; x += 160) {
+    rect(x, 0, 3, H, "#c6bfae");
+    for (let y = 40; y < H; y += 70) for (let k = 40; k < 160; k += 40) blob(x + k, y, 2, 2, "#bbb3a0");
+  }
+  rect(0, 0, W, 22, "#8d97a0");
+}
+
+function drawOutdoorBack() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#7db9dd");
+  sky.addColorStop(1, "#f4dfc0");
+  rect(0, 0, W, H, sky);
+  blob(W * 0.75, H * 0.18, 34, 34, "#fff1c4");
+  [[0.12, 260, 0.36, "#9fb1bf"], [0.3, 190, 0.22, "#7d9486"]].forEach(([speed, w, tall, color]) => {
+    const off = scroll * speed, first = Math.floor(off / w) - 1;
+    for (let i = first; i * w - off < W + w; i++) {
+      const x = i * w - off, top = playH() - H * tall * (0.6 + 0.4 * rand(i));
+      shape([[x - w * 0.6, playH()], [x, top], [x + w * 0.75, playH()]], color);
+    }
+  });
+}
+
+function drawWall(x, y, h, seed) {
+  rect(x, y, PIPE_W, h, "#e8c995");
+  rect(x, y, 5, h, "#f5dfb8");
+  rect(x + PIPE_W - 6, y, 6, h, "#c49f66");
+  for (let k = 0; k * 46 + 24 < h; k++) {
+    const n = seed + k * 3 + (y > 0 ? 50 : 0);
+    blob(x + 18 + rand(n) * 34, y + 24 + k * 46, 7 + rand(n + 1) * 5, 5 + rand(n + 2) * 4,
+      HOLDS[Math.floor(rand(n + 0.5) * HOLDS.length)]);
+  }
+}
+
+function drawRock(x, y, h, seed) {
+  rect(x, y, PIPE_W, h, "#8b857c");
+  for (let k = 0; k * 60 < h; k++) {
+    const n = seed + k * 3 + (y > 0 ? 50 : 0), top = y + k * 60, bottom = Math.min(top + 60, y + h);
+    shape([[x, top], [x + 16 + rand(n) * 14, top], [x + 10 + rand(n + 1) * 16, bottom], [x, bottom]], "#a59e93");
+    shape([[x + PIPE_W, top], [x + 44 + rand(n + 2) * 10, top], [x + 48 + rand(n + 3) * 12, bottom], [x + PIPE_W, bottom]], "#6f6a63");
+    rect(x + 8, bottom - 2, 20 + rand(n + 4) * 34, 2, "#5e5a54");
+  }
+}
+
+function drawPipe(p) {
+  const b = box(p), draw = settings.mode === "indoor" ? drawWall : drawRock;
+  draw(b.x, 0, b.gapTop, p.seed);
+  draw(b.x, b.gapBottom, playH() - b.gapBottom, p.seed);
+}
+
+function drawGround() {
+  const t = THEMES[settings.mode];
+  rect(0, playH(), W, GROUND, t.ground);
+  rect(0, playH(), W, 10, t.groundTop);
+  for (let x = -(scroll % 120); x < W; x += 120) rect(x, playH() + 10, 3, GROUND, "#0002");
+}
+
+function drawBird(now) {
+  const { x, y } = bird(), grounded = height < 0.02;
+  const swing = state === "play" ? Math.sin(now / 70) : 0;
+  if (grounded) {
+    ctx.strokeStyle = "#e08a1e";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + R - 6); ctx.lineTo(x - 4 + swing * 5, y + R);
+    ctx.moveTo(x + 4, y + R - 6); ctx.lineTo(x + 4 - swing * 5, y + R);
+    ctx.stroke();
+  }
+  shape([[x - 12, y], [x - 25, y - 7], [x - 22, y + 5]], "#a8321f");
+  blob(x, y, R, R - 2, "#d8503a");
+  blob(x + 2, y + 5, 10, 7, "#f7d9b0");
+  blob(x - 4, y + (grounded ? 1 : Math.sin(now / 60) * 4), 9, 5, "#a8321f");
+  blob(x + 8, y - 5, 5, 5, "#fff");
+  blob(x + 9.5, y - 5, 2.2, 2.2, "#24313f");
+  shape([[x + 13, y - 2], [x + 23, y + 2], [x + 13, y + 5]], "#f2b632");
+}
+
+function text(value, x, y, size, align = "left") {
+  ctx.font = `800 ${size}px system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.lineWidth = size / 6;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#24313f";
+  ctx.strokeText(value, x, y);
+  ctx.fillStyle = "#fff";
+  ctx.fillText(value, x, y);
+}
+
+function draw(now) {
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  (settings.mode === "indoor" ? drawIndoorBack : drawOutdoorBack)();
+  pipes.forEach(drawPipe);
+  drawGround();
+  drawBird(now);
+  text("Ennätys " + settings.best, 16, 38, 20);
+  text(fmt(Math.max(0, kg)) + " kg", W - 16, 38, 20, "right");
+  if (state === "play") text(score, W / 2, 80, 56, "center");
+  $("kg").textContent = fmt(Math.max(0, kg));
+}
+
+function resize() {
+  canvas.width = innerWidth * devicePixelRatio;
+  canvas.height = innerHeight * devicePixelRatio;
+  scale = Math.min(canvas.width / 420, canvas.height / 600);
+  W = canvas.width / scale;
+  H = canvas.height / scale;
+}
+
+let before = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
+  before = now;
+  update(dt);
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+// --- Syötteet --------------------------------------------------------------
+addEventListener("resize", resize);
+addEventListener("pointerdown", unlockAudio);
+addEventListener("keydown", unlockAudio);
+canvas.addEventListener("pointerdown", () => { holding = true; });
+["pointerup", "pointercancel", "blur"].forEach(name => addEventListener(name, () => { holding = false; }));
+addEventListener("keydown", e => {
+  if (e.code !== "Space" || e.target.closest?.("button, input")) return;
+  e.preventDefault();
+  holding = true;
+});
+addEventListener("keyup", e => { if (e.code === "Space") holding = false; });
+
+$("connect").onclick = () => { if (connected) device.gatt.disconnect(); else connect(); };
+$("tare").onclick = () => send(CMD.tare).then(() => say("Nollattu."), err => say("Nollaus ei onnistunut: " + err.message));
+$("calibrate").onclick = () => {
+  if (calibrating) { stopCalibration(); say(""); return; }
+  calibrating = true;
+  peak = 0;
+  say("Vedä niin kovaa kuin jaksat.");
+  updateButtons();
+};
+$("start").onclick = startRound;
+$("max").onchange = () => {
+  const value = Number($("max").value);
+  if (value >= 1 && value <= 300) { settings.max = value; save(); }
+  else say("Maksimin pitää olla 1–300 kg.");
+  showSettings();
+};
+$("percent").oninput = () => { settings.percent = Number($("percent").value); save(); showSettings(); };
+document.querySelectorAll("input[name=mode]").forEach(input => {
+  input.onchange = () => { settings.mode = input.value; save(); };
+});
+
+resize();
+showSettings();
+updateButtons();
+say(navigator.bluetooth ? "Yhdistä laite tai pidä välilyöntiä tai ruutua pohjassa."
+  : "Tämä selain ei tue Bluetoothia. Käytä Chromea tai Edgeä, tai pelaa välilyönnillä tai ruutua painamalla.");
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
