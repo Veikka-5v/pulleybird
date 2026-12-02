@@ -68,11 +68,14 @@
     #panel { top: auto; left: 0; right: 0; bottom: 0; transform: none; width: 100%; max-height: calc(100dvh - 12px);
       padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; border-width: 2px 0 0; }
     #menu, #over { gap: 12px; }
+    #panel:has(#over:not([hidden])) { animation: rise .4s cubic-bezier(.2, .8, .3, 1); }
     .handle { display: block; }
     h1 { font-size: 28px; }
     #menu .title { gap: 8px; }
     #menu .title img { width: 36px; height: 28px; }
   }
+  @keyframes rise { from { transform: translateY(100%); } }
+  @media (prefers-reduced-motion: reduce) { #panel { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -364,6 +367,16 @@ function showView(name) {
   $("panel").hidden = $("shade").hidden = false;
 }
 
+// Puhelimella alapaneelin yläreuna on lattia: lintu putoaa sen päälle tai nousee sen mukana
+function landOnPanel() {
+  const top = $("panel").getBoundingClientRect().top * devicePixelRatio / scale;
+  const floor = Math.min(1, (playH() - top) / (playH() - 2 * R));
+  if (flight.height < floor) {
+    flight.height = floor;
+    flight.v = 0;
+  }
+}
+
 function update(dt) {
   if (!connected) kg = Math.min(ceiling(), Math.max(0, kg + (holding ? 1 : -1) * ceiling() * 1.1 * dt));
   if (state === "hit") {
@@ -371,7 +384,8 @@ function update(dt) {
     if (hitLeft <= 0) endRound(HIT_TITLES[Math.floor(Math.random() * HIT_TITLES.length)]);
     return;
   }
-  fly(flight, heightFor(kg, ceiling()), dt);
+  fly(flight, crashed ? 0 : heightFor(kg, ceiling()), dt);
+  if (crashed && H > W) landOnPanel();
   if (kg < ceiling() * 0.1) needRelease = false;
 
   if (state !== "play") {
@@ -479,9 +493,9 @@ function drawBird(now, dt) {
   const at = bird(), grounded = flight.height < 0.02, v = flight.v;
   const other = ms => Math.floor(now / ms) % 2 === 1;
   // Puhelimen alapaneeli peittäisi linnun, joten se leijuu paneelin yläpuolella
-  const hover = state === "menu" && H > W;
+  const hover = state === "menu" && H > W && !crashed;
   let name, breath = 1, angle = Math.max(-20, Math.min(25, -v * 20));
-  if (hover) at.y = 150 + (crashed ? 0 : Math.sin(now / 300) * 4);
+  if (hover) at.y = 150 + Math.sin(now / 300) * 4;
   if (crashed) {
     name = "osuma";
     angle = tilt = 0;
